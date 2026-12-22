@@ -1,104 +1,63 @@
-# mewij
+# zovog
 
-mewij validates media types for type stats and reports problems in a stable, sortable format.
+zovog is a release number utility that orders, ranks and bumps versions following semantic versioning.
 
-Type stats checks for media types (typescript, single file, no dependencies)
+## Why `sort` fails
 
+Lexical order ranks release ten below release nine, while so-called natural sorting tends to treat a candidate build as newer than the final one. Automation relying on either will sooner or later publish an outdated artifact.
 
-## Links
-
-- [Releases](https://github.com/tahuq/mewij/releases) and [wiki](https://github.com/tahuq/mewij/wiki)
-
-## The problem
-
-What goes wrong in practice: application/octet-stream is the safe default for unknown binary data; and separately, multipart boundaries must not appear inside any part body.
-
-## Setup
+## Usage
 
 ```sh
-npm install github:tahuq/mewij
+git tag -l 'v*' | zovog sort
+zovog compare 5.0.0-alpha.9 5.0.0-alpha.10
+zovog bump major 0.8.1
+git tag -l | zovog max --stable
 ```
 
-Zero dependencies; requires Node 20 or newer.
+The comparison subcommand answers with a two letter verdict.
 
-## Quick start
+## Ordering rules
 
-```sh
-npx mewij sample.mime
-```
+- The three core components are numeric, never textual.
+- Any suffix after a hyphen ranks below the finished release.
+- Dot separated prerelease pieces are examined in order.
+- Digit-only pieces use arithmetic order and lose against words.
+- If one list is a prefix of the other, the extended one is greater.
+- Anything following `+` has no influence on rank.
 
-From code:
+## Leniency
 
-```ts
-import { run } from "./index";
+Real repositories are sloppy, with `v` prefixes, two-part numbers and zero padding. Out of the box the prefix is tolerated and preserved, whereas other deviations are refused with the offending row identified. Enable `--coerce` to read `2.4` as `2.4.0`. Discarding entries quietly is avoided, because a missing candidate corrupts the answer.
 
-process.exitCode = run(["--apply", "sample.mime"]);
-```
+## Ranges
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+You can test membership too: `zovog satisfies 2.1.0 '~2.1'` understands caret, tilde and inequality expressions. As with npm, a beta is excluded unless the range itself refers to that exact core triple. Since that rule confuses many, `--why` explains each decision.
 
-## Command-line options
+## Increments before 1.0
 
-| Option | Effect |
-|---|---|
-| `--no-output` | only the exit status matters |
-| `--first N` | check only the first N types |
-| `--json` | emit a JSON array of findings |
+Asking for a major increment from a zero-series graduates you to the first stable number. If your project signals breakage via the middle digit before 1.0, `--zero-minor` keeps you in the zero line.
 
-## Checks
+## Process result
 
-- File extensions map to types differently across operating systems.
-- Browsers sniff content and may ignore a declared type unless nosniff is set.
-- Parameters like charset are part of the media type and change its meaning.
+Success returns zero, an unmet range returns one, and garbage input returns two.
 
-## Common questions
+## Volume of data
 
-**Does it touch the original media types?**
-Never. Fixes, if requested, go to a new file.
+Sorting reads all lines before writing, which is fine for any repository's tag list; a hundred thousand entries take under a second on a laptop.
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+## Release notes support
 
-**Same input, same output?**
-Yes, byte for byte.
+The `between` subcommand enumerates versions after the first and up to the second, meaning everything a person gains by upgrading. Feed it to git to draft migration text.
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+## Monorepos
 
+Multi-package codebases tend to namespace their tags. Give `--prefix` the namespace and only matching entries are considered, with that text removed first. Output keeps full names so you can use them directly.
 
-## Not supported
+## Design choice
 
-Pathological inputs may be slow; correctness wins.
+Silent heuristics eventually misfire inside unattended pipelines. An error naming the offending tag costs a minute to resolve, which is much cheaper than retracting a published package that carried the wrong number. Registries often forbid reusing a version at all, so the mistake can outlive the fix by a long way.
 
-## Reporting issues
+## Installing
 
-Pull requests should add a test that fails before the fix.
-
-## Reference
-
-Application/octet-stream is the safe default for unknown binary data. Multipart boundaries must not appear inside any part body. File extensions map to types differently across operating systems. Browsers sniff content and may ignore a declared type unless nosniff is set. Parameters like charset are part of the media type and change its meaning. Type and subtype are case-insensitive, parameter values may not be.
-
-## Example run
-
-```
-[OK] mewij type=1 application/octet-stream is the safe default for unknown bin
-[OK] mewij type=2 multipart boundaries must not appear inside any part body
-[WARN] mewij type=3 file extensions map to types differently across operating sy
-[WARN] mewij type=4 browsers sniff content and may ignore a declared type unless
-```
-
-## How it is tested
-
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
-
-## Principles
-
-Results on stdout, errors on stderr. Fails closed; options open it up. Unclear input is flagged rather than interpreted.
-
-## Releases
-
-- 0.1.0 published as a GitHub release.
-
-## Scope
-
-mewij only handles type stats for media types. Anything outside that, such as converting formats or fixing unrelated problems, is left to other tools so the output stays small and predictable.
+Distributed as one executable, it fits inside a build container and works purely on the text you give it.
